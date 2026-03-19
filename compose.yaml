@@ -1,0 +1,6 @@
+services:
+  helper-builder:
+    build: .
+    volumes:
+      - ./build:/build
+    # command: tail -f /dev/null
