@@ -1,34 +1,39 @@
 #include <stdint.h>
 
-/* RCC */
-#define RCC_BASE             0x40021000u
-#define RCC_AHBENR           (*(volatile uint32_t *)(RCC_BASE + 0x14))
-#define RCC_APB1ENR          (*(volatile uint32_t *)(RCC_BASE + 0x1C))
-#define RCC_AHBENR_GPIOAEN   (1u << 17)
-#define RCC_APB1ENR_USART2EN (1u << 17)
+/* RCC (STM32F4 style) */
+#define RCC_BASE              0x40023800u
+#define RCC_AHB1ENR           (*(volatile uint32_t *)(RCC_BASE + 0x30))
+#define RCC_APB2ENR           (*(volatile uint32_t *)(RCC_BASE + 0x44))
+#define RCC_AHB1ENR_GPIOAEN   (1u << 0)
+#define RCC_APB2ENR_USART1EN  (1u << 4)
 
 /* GPIOA */
-#define GPIOA_BASE           0x48000000u
-#define GPIOA_MODER          (*(volatile uint32_t *)(GPIOA_BASE + 0x00))
-#define GPIOA_AFRL           (*(volatile uint32_t *)(GPIOA_BASE + 0x20))
+#define GPIOA_BASE            0x40020000u
+#define GPIOA_MODER           (*(volatile uint32_t *)(GPIOA_BASE + 0x00))
+#define GPIOA_AFRH            (*(volatile uint32_t *)(GPIOA_BASE + 0x24))
 
-/* USART2 */
-#define USART2_BASE          0x40004400u
-#define USART2_CR1           (*(volatile uint32_t *)(USART2_BASE + 0x00))
-#define USART2_BRR           (*(volatile uint32_t *)(USART2_BASE + 0x0C))
-#define USART2_ISR           (*(volatile uint32_t *)(USART2_BASE + 0x1C))
-#define USART2_TDR           (*(volatile uint32_t *)(USART2_BASE + 0x28))
+/* USART1 (STM32F4 style register layout) */
+#define USART1_BASE           0x40011000u
+#define USART1_SR             (*(volatile uint32_t *)(USART1_BASE + 0x00))
+#define USART1_DR             (*(volatile uint32_t *)(USART1_BASE + 0x04))
+#define USART1_BRR            (*(volatile uint32_t *)(USART1_BASE + 0x08))
+#define USART1_CR1            (*(volatile uint32_t *)(USART1_BASE + 0x0C))
 
-#define USART_CR1_UE         (1u << 0)
-#define USART_CR1_TE         (1u << 3)
-#define USART_ISR_TXE        (1u << 7)
-#define USART_ISR_TC         (1u << 6)
+#define USART_CR1_UE          (1u << 13)
+#define USART_CR1_TE          (1u << 3)
+#define USART_SR_TXE          (1u << 7)
+#define USART_SR_TC           (1u << 6)
 
-/* vector table at 0x20001800 */
+/*
+ * Pick a safe RAM address for your exact STM32F4.
+ * 0x20002000 works on common F4 parts with >=64 KiB SRAM.
+ */
+void reset_handler(void);
+
 __attribute__((section(".isr_vector")))
 const void *vector_table[] = {
-    (void *)0x20004000u,
-    (void *)0x20001809u
+    (void *)0x20010000u,   /* initial MSP */
+    (void *)reset_handler  /* reset */
 };
 
 static void delay(volatile uint32_t n)
@@ -38,33 +43,37 @@ static void delay(volatile uint32_t n)
     }
 }
 
-static void uart2_init(void)
+static void uart1_init(void)
 {
-    RCC_AHBENR  |= RCC_AHBENR_GPIOAEN;
-    RCC_APB1ENR |= RCC_APB1ENR_USART2EN;
+    /* Enable GPIOA and USART1 clocks */
+    RCC_AHB1ENR |= RCC_AHB1ENR_GPIOAEN;
+    RCC_APB2ENR |= RCC_APB2ENR_USART1EN;
 
-    /* PA2, PA3 -> alternate function */
-    GPIOA_MODER &= ~((3u << (2 * 2)) | (3u << (3 * 2)));
-    GPIOA_MODER |=  ((2u << (2 * 2)) | (2u << (3 * 2)));
+    /* PA9, PA10 -> alternate function */
+    GPIOA_MODER &= ~((3u << (9 * 2)) | (3u << (10 * 2)));
+    GPIOA_MODER |=  ((2u << (9 * 2)) | (2u << (10 * 2)));
 
-    /* AF1 on PA2/PA3 = USART2 */
-    GPIOA_AFRL &= ~((0xFu << (4 * 2)) | (0xFu << (4 * 3)));
-    GPIOA_AFRL |=  ((1u  << (4 * 2)) | (1u  << (4 * 3)));
+    /* PA9/PA10 -> AF7 = USART1 */
+    GPIOA_AFRH &= ~((0xFu << ((9 - 8) * 4)) | (0xFu << ((10 - 8) * 4)));
+    GPIOA_AFRH |=  ((7u   << ((9 - 8) * 4)) | (7u   << ((10 - 8) * 4)));
 
-    USART2_CR1 = 0;
+    USART1_CR1 = 0;
 
-    /* assumes 8 MHz clock */
-    USART2_BRR = 139u;   /* 8 MHz / 57600 ≈ 139 */
+    /*
+     * Assumes USART kernel clock = 16 MHz (HSI on many STM32F4 reset states).
+     * 16,000,000 / 57,600 ≈ 278
+     */
+    USART1_BRR = 278u;
 
-    USART2_CR1 = USART_CR1_TE | USART_CR1_UE;
+    USART1_CR1 = USART_CR1_TE | USART_CR1_UE;
 }
 
 static void putc_(char c)
 {
-    while ((USART2_ISR & USART_ISR_TXE) == 0u) {
+    while ((USART1_SR & USART_SR_TXE) == 0u) {
     }
-    USART2_TDR = (uint32_t)(uint8_t)c;
-    while ((USART2_ISR & USART_ISR_TC) == 0u) {
+    USART1_DR = (uint32_t)(uint8_t)c;
+    while ((USART1_SR & USART_SR_TC) == 0u) {
     }
 }
 
@@ -77,7 +86,7 @@ static void puts_(const char *s)
 
 void reset_handler(void)
 {
-    uart2_init();
+    uart1_init();
 
     for (;;) {
         puts_("HELLO\r\n");

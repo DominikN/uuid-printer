@@ -1,7 +1,7 @@
 #!/bin/bash
 
-# CPU="cortex-m4"
-CPU="cortex-m0"
+CPU="cortex-m4"
+# CPU="cortex-m0"
 
 arm-none-eabi-gcc \
   -mcpu=${CPU} \

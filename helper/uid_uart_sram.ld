@@ -2,7 +2,7 @@ ENTRY(reset_handler)
 
 MEMORY
 {
-    RAM (rwx) : ORIGIN = 0x20001800, LENGTH = 0x2800
+    RAM (rwx) : ORIGIN = 0x20004000, LENGTH = 0x4000
 }
 
 SECTIONS

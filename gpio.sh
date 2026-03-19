@@ -22,15 +22,18 @@ need gpioset
 need killall
 
 # ROSbot 3
-# GPIOCHIP="gpiochip0"
-# GPIO_BOOT0=17
-# GPIO_RST=18
+GPIOCHIP="gpiochip0"
+GPIO_BOOT0=17
+GPIO_RST=18
+SERIAL_PORT="/dev/ttyAMA0"
+RAM_START=0x20004000
 
 # Panther
-GPIOCHIP="gpiochip0"
-GPIO_BOOT0=24
-GPIO_RST=22
-SERIAL_PORT="/dev/ttyAMA5"
+# GPIOCHIP="gpiochip0"
+# GPIO_BOOT0=24
+# GPIO_RST=22
+# SERIAL_PORT="/dev/ttyAMA5"
+# RAM_START=0x20001800
 
 release_lines() {
   killall gpioset 2>/dev/null || true
@@ -70,8 +73,8 @@ sleep 0.1
 log_info "Flashing STM32 firmware..."
 # 1) enter ROM bootloader with your GPIO script
 
-stm32flash -b 57600 -m 8e1 -S 0x20001800 -w build/uid_uart_sram.bin ${SERIAL_PORT}
-stm32flash -b 57600 -m 8e1 -g 0x20001800 ${SERIAL_PORT}
+stm32flash -b 57600 -m 8e1 -S ${RAM_START} -w build/uid_uart_sram.bin ${SERIAL_PORT}
+stm32flash -b 57600 -m 8e1 -g ${RAM_START} ${SERIAL_PORT}
 
 stty -F ${SERIAL_PORT} 57600 cs8 -parenb -cstopb raw -echo
 timeout 3 cat ${SERIAL_PORT}
